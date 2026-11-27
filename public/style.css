@@ -85,11 +85,23 @@ button:focus-visible,input:focus-visible,textarea:focus-visible { outline: 2px s
 .toolbar-actions { display: flex; align-items: center; gap: 5px; }
 .node-count { font-size: 11px; color: #99a79d; white-space: nowrap; }
 .toolbar-separator { height: 15px; width: 1px; background: #e1e8e2; margin: 0 6px; }
+.node-search-panel { padding: 12px 0; border-bottom: 1px solid #dfe7e1; }
+.node-search-bar { display: flex; align-items: center; gap: 6px; }
+.node-search-input { flex: 1; max-width: 480px; }
+.node-search-status { padding: 8px 2px 4px; color: #718579; font-size: 12px; }
+.node-search-results { max-height: 240px; overflow-y: auto; }
+.node-search-result { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; border: 0; border-radius: 5px; padding: 8px; background: transparent; text-align: left; color: #33483e; }
+.node-search-result:hover,.node-search-result:focus-visible { background: #e7f0e9; }
+.node-search-result-text,.node-search-result-path { max-width: 100%; overflow-wrap: anywhere; }
+.node-search-result-text { font-size: 13px; }
+.node-search-result-path { color: #718579; font-size: 11px; }
 .tree { font-family: "IBM Plex Mono","Noto Sans SC",monospace; font-size: 13px; }
 .tree-list { list-style: none; margin: 0; padding: 0; }
 .tree-list .tree-list { margin-left: 16px; padding-left: 13px; border-left: 1px solid #e5ece7; }
 .tree-row { display: flex; align-items: flex-start; min-height: 35px; border-radius: 5px; padding: 2px 4px 2px 0; gap: 5px; }
 .tree-row:hover,.tree-row:focus-within { background: #eef4ef; }
+.tree-row.tree-row-located { background: #dcefe1; box-shadow: inset 3px 0 #43866a; }
+.tree-row-located:focus-visible { outline: 2px solid #43866a; outline-offset: 2px; }
 .tree-toggle { width: 21px; height: 29px; border: 0; background: transparent; color: #8aa294; display: grid; place-items: center; border-radius: 4px; flex: none; }
 .tree-toggle:hover { background: #dceae0; }
 .tree-toggle svg { width: 14px; height: 14px; }
@@ -164,11 +176,16 @@ html[data-theme="dark"] { color-scheme: dark; background: #171d1b; color: #dce7d
 [data-theme="dark"] .view-tab.active { color: #b7e2c3; }
 [data-theme="dark"] .view-tab.active:after { background: #83c29a; }
 [data-theme="dark"] .toolbar-separator { background: #405247; }
+[data-theme="dark"] .node-search-panel { border-color: #35443a; }
+[data-theme="dark"] .node-search-status,[data-theme="dark"] .node-search-result-path { color: #a0b5a6; }
+[data-theme="dark"] .node-search-result { color: #dcebe0; }
+[data-theme="dark"] .node-search-result:hover,[data-theme="dark"] .node-search-result:focus-visible { background: #34483a; }
 [data-theme="dark"] .icon-button,[data-theme="dark"] .tree-toggle { color: #a6bbac; }
 [data-theme="dark"] .icon-button:hover,[data-theme="dark"] .tree-toggle:hover { background: #34483a; color: #d1edda; }
 [data-theme="dark"] .danger-icon:hover { background: #543331; color: #ffaba0; }
 [data-theme="dark"] .tree-list .tree-list { border-color: #3c5042; }
 [data-theme="dark"] .tree-row:hover,[data-theme="dark"] .tree-row:focus-within { background: #26352b; }
+[data-theme="dark"] .tree-row.tree-row-located { background: #345440; box-shadow: inset 3px 0 #83c29a; }
 [data-theme="dark"] .node-text { color: #d0dfd3; }
 [data-theme="dark"] .node-comment { color: #a0b5a6; }
 [data-theme="dark"] .node-text:focus { background: #202c24; border-color: #6b9b7a; }

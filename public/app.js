@@ -1,11 +1,12 @@
 import { parseOutline, serializeOutline, countNodes, splitNodeComment } from './outline.js';
 
 const $ = id => document.getElementById(id);
-const els = Object.fromEntries(['sidebar','sidebar-backdrop','open-sidebar','close-sidebar','new-note','empty-create','note-list','note-count','search','editor','empty-state','breadcrumb-title','save-status','save-status-text','save','mode-read','mode-edit','theme-light','theme-dark','title','updated-at','delete-note','details','details-fields','tree-tab','source-tab','tree-panel','source-panel','tree','source','source-error','node-count','expand-all','collapse-all','add-root','file-indicator','toast','confirm-dialog','confirm-title','confirm-message','confirm-submit'].map(id => [id, $(id)]));
+const els = Object.fromEntries(['sidebar','sidebar-backdrop','open-sidebar','close-sidebar','new-note','empty-create','note-list','note-count','search','editor','empty-state','breadcrumb-title','save-status','save-status-text','save','mode-read','mode-edit','theme-light','theme-dark','title','updated-at','delete-note','details','details-fields','tree-tab','source-tab','tree-panel','source-panel','tree','source','source-error','node-count','node-search-toggle','node-search-panel','node-search','node-search-close','node-search-status','node-search-results','expand-all','collapse-all','add-root','file-indicator','toast','confirm-dialog','confirm-title','confirm-message','confirm-submit'].map(id => [id, $(id)]));
 let notes = [];
 let current = null;
 let nodes = [];
 let collapsed = new Set();
+let locatedNode = null;
 let sourceValid = true;
 let mode = 'tree';
 let editing = false;
@@ -131,6 +132,7 @@ function renderList() {
 async function loadList() { notes = await request('/api/notes'); renderList(); }
 function setMode(next) {
   if (next === 'tree' && !sourceValid) { els.source.focus(); showToast('请先修正大纲格式'); return; }
+  if (next !== 'tree') { closeNodeSearch(); locatedNode = null; }
   mode = next;
   els['tree-panel'].hidden = next !== 'tree';
   els['source-panel'].hidden = next !== 'source';
@@ -141,9 +143,11 @@ function setMode(next) {
   }
   els['expand-all'].disabled = next !== 'tree';
   els['collapse-all'].disabled = next !== 'tree';
+  els['node-search-toggle'].disabled = next !== 'tree';
   if (next === 'tree') renderTree();
 }
 function displayNote(note) {
+  closeNodeSearch(); locatedNode = null;
   current = note;
   details = noteDetails(note);
   nodes = parseOutline(note.content);
@@ -158,6 +162,7 @@ function displayNote(note) {
   renderDetails(); setMode('tree'); renderList(); updateStatus(); closeSidebar();
 }
 function displayEmpty() {
+  closeNodeSearch(); locatedNode = null;
   current = null; nodes = []; els.editor.hidden = true; els['empty-state'].hidden = false;
   renderList(); updateStatus(); closeSidebar();
 }
@@ -209,6 +214,38 @@ function syncTree() {
   setSourceError();
   updateNodeCount();
   updateStatus();
+  if (!els['node-search-panel'].hidden) renderNodeSearch();
+}
+function closeNodeSearch() {
+  els['node-search-panel'].hidden = true;
+  els['node-search-toggle'].setAttribute('aria-expanded', 'false');
+  els['node-search'].value = '';
+  els['node-search-results'].replaceChildren();
+  els['node-search-status'].textContent = '';
+}
+function renderNodeSearch() {
+  const keyword = els['node-search'].value.trim().toLowerCase();
+  const results = [];
+  const visit = (items, ancestors) => items.forEach(node => {
+    if (keyword && node.text.toLowerCase().includes(keyword)) results.push({ node, ancestors });
+    visit(node.children, [...ancestors, node]);
+  });
+  visit(nodes, []);
+  els['node-search-results'].replaceChildren();
+  els['node-search-status'].textContent = keyword ? (results.length ? `找到 ${results.length} 个节点` : '没有找到匹配的节点') : '输入关键词搜索节点';
+  for (const { node, ancestors } of results) {
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'node-search-result';
+    const text = document.createElement('span'); text.className = 'node-search-result-text'; text.textContent = node.text;
+    const path = document.createElement('span'); path.className = 'node-search-result-path'; path.textContent = ancestors.length ? ancestors.map(parent => parent.text).join(' / ') : '根节点';
+    button.append(text, path);
+    button.addEventListener('click', () => {
+      ancestors.forEach(parent => collapsed.delete(parent));
+      locatedNode = node;
+      closeNodeSearch();
+      renderTree(undefined, true);
+    });
+    els['node-search-results'].append(button);
+  }
 }
 function actionButton(name, label, action, isDanger = false) {
   const button = document.createElement('button');
@@ -224,13 +261,14 @@ function renderNodeText(element, value) {
     element.append(comment);
   }
 }
-function renderTree(focusNode) {
+function renderTree(focusNode, locate = false) {
   els.tree.replaceChildren();
   function build(items) {
     const list = document.createElement('ul'); list.className = 'tree-list';
     items.forEach((node, index) => {
       const li = document.createElement('li');
       const row = document.createElement('div'); row.className = 'tree-row';
+      if (node === locatedNode) { row.classList.add('tree-row-located'); row.tabIndex = -1; }
       const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'tree-toggle';
       if (node.children.length) {
         const isCollapsed = collapsed.has(node);
@@ -245,7 +283,7 @@ function renderTree(focusNode) {
       if (editing) { text.setAttribute('role', 'textbox'); text.setAttribute('aria-label', '节点内容'); }
       text.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); text.blur(); } });
       text.addEventListener('paste', event => { event.preventDefault(); document.execCommand('insertText', false, event.clipboardData.getData('text/plain').replace(/[\r\n]+/g, ' ')); });
-      text.addEventListener('input', () => { node.text = text.textContent.replace(/[\r\n]+/g, ' '); if (node.text.trim()) syncTree(); else { setSourceError('节点内容不能为空'); updateStatus(); } });
+      text.addEventListener('input', () => { node.text = text.textContent.replace(/[\r\n]+/g, ' '); if (node.text.trim()) syncTree(); else { setSourceError('节点内容不能为空'); updateStatus(); if (!els['node-search-panel'].hidden) renderNodeSearch(); } });
       text.addEventListener('blur', () => { if (!node.text.trim()) node.text = '新节点'; renderNodeText(text, node.text); syncTree(); });
       row.append(toggle, text);
       if (editing) {
@@ -262,6 +300,10 @@ function renderTree(focusNode) {
     return list;
   }
   els.tree.append(build(nodes));
+  if (locatedNode && locate) {
+    const row = els.tree.querySelector('.tree-row-located');
+    if (row) { row.scrollIntoView({ block:'center', inline:'nearest' }); row.focus({ preventScroll:true }); }
+  }
   updateNodeCount();
   icons();
 }
@@ -289,6 +331,21 @@ els.source.addEventListener('input', () => {
   updateStatus();
 });
 els.search.addEventListener('input', renderList);
+els['node-search-toggle'].addEventListener('click', () => {
+  if (!els['node-search-panel'].hidden) { closeNodeSearch(); return; }
+  els['node-search-panel'].hidden = false;
+  els['node-search-toggle'].setAttribute('aria-expanded', 'true');
+  renderNodeSearch(); els['node-search'].focus();
+});
+els['node-search-close'].addEventListener('click', () => { closeNodeSearch(); els['node-search-toggle'].focus(); });
+els['node-search'].addEventListener('input', renderNodeSearch);
+els['node-search'].addEventListener('keydown', event => {
+  if (event.key === 'ArrowDown') { const first = els['node-search-results'].querySelector('button'); if (first) { event.preventDefault(); first.focus(); } }
+  if (event.key === 'Enter') { const first = els['node-search-results'].querySelector('button'); if (first) { event.preventDefault(); first.click(); } }
+});
+els['node-search-panel'].addEventListener('keydown', event => {
+  if (event.key === 'Escape') { event.preventDefault(); closeNodeSearch(); els['node-search-toggle'].focus(); }
+});
 els['new-note'].addEventListener('click', createNote); els['empty-create'].addEventListener('click', createNote);
 els.save.addEventListener('click', saveNote); els['delete-note'].addEventListener('click', () => deleteNote(current));
 els['tree-tab'].addEventListener('click', () => setMode('tree')); els['source-tab'].addEventListener('click', () => setMode('source'));

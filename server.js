@@ -86,8 +86,8 @@ async function findNoteFiles(id) {
 }
 
 function fileId(file) {
-  const match = /^(?:\.allocated-(\d{3,})|(\d{3,})_.+\.(?:json|md))$/u.exec(file);
-  return match ? Number(match[1] || match[2]) : 0;
+  const match = /^(\d{3,})_.+\.(?:json|md)$/u.exec(file);
+  return match ? Number(match[1]) : 0;
 }
 
 async function nextId() {
@@ -112,6 +112,9 @@ async function initializeCounter() {
   } catch (cause) {
     if (cause.code !== 'ENOENT') throw cause;
     const files = await fs.readdir(dataDir);
+    if (files.some(file => /^\.allocated-\d{3,}$/u.test(file))) {
+      throw new Error('缺少 .last-id，且存在旧序号标记；请从备份恢复 .last-id 后再启动');
+    }
     const lastId = files.reduce((max, file) => Math.max(max, fileId(file)), 0);
     if (!Number.isSafeInteger(lastId)) throw new Error('笔记序号已用尽');
     await writeFileAtomically(counterFile, `${lastId}\n`);

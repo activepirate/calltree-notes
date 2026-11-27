@@ -139,8 +139,16 @@ test('笔记文件的创建、读取、修改、校验和删除', async () => {
     await new Promise(resolve => child.once('exit', resolve));
     await fs.unlink(counterFile);
     await fs.writeFile(path.join(dir, '.allocated-999'), '');
+    child = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT:String(port), NOTES_DIR:dir }, stdio:['ignore','pipe','pipe'] });
+    let startupError = '';
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', chunk => { startupError += chunk; });
+    const exitCode = await new Promise(resolve => child.once('close', resolve));
+    assert.notEqual(exitCode, 0);
+    assert.match(startupError, /缺少 \.last-id.*旧序号标记/u);
+    await assert.rejects(fs.access(counterFile), { code:'ENOENT' });
+    await fs.writeFile(counterFile, '999\n');
     await startServer();
-    assert.equal(await fs.readFile(counterFile, 'utf8'), '999\n');
     const after999 = await (await send(base, 'POST', { title:'超过三位', content:'' })).json();
     assert.equal(after999.id, '1000');
     assert.equal(await fs.readFile(counterFile, 'utf8'), '1000\n');
@@ -148,6 +156,7 @@ test('笔记文件的创建、读取、修改、校验和删除', async () => {
     child.kill();
     await new Promise(resolve => child.once('exit', resolve));
     await fs.unlink(counterFile);
+    await fs.unlink(path.join(dir, '.allocated-999'));
     await startServer();
     assert.equal(await fs.readFile(counterFile, 'utf8'), '1000\n');
     const afterRecovery = await (await send(base, 'POST', { title:'根据现有文件恢复', content:'' })).json();

@@ -1,7 +1,7 @@
 import { parseOutline, serializeOutline, countNodes, splitNodeComment } from './outline.js';
 
 const $ = id => document.getElementById(id);
-const els = Object.fromEntries(['sidebar','sidebar-backdrop','open-sidebar','close-sidebar','new-note','empty-create','note-list','note-count','search','editor','empty-state','breadcrumb-title','save-status','save-status-text','save','mode-read','mode-edit','theme-light','theme-dark','title','updated-at','delete-note','details','details-fields','tree-tab','source-tab','tree-panel','source-panel','tree','source','source-error','node-count','node-search-toggle','node-search-panel','node-search','node-search-close','node-search-status','node-search-results','expand-all','collapse-all','collapse-others','add-root','file-indicator','toast','confirm-dialog','confirm-title','confirm-message','confirm-submit'].map(id => [id, $(id)]));
+const els = Object.fromEntries(['sidebar','sidebar-backdrop','open-sidebar','close-sidebar','new-note','empty-create','note-list','note-count','search','editor','empty-state','breadcrumb-title','save-status','save-status-text','save','mode-read','mode-edit','theme-light','theme-dark','title','updated-at','details','details-fields','tree-tab','source-tab','tree-panel','source-panel','tree','source','source-error','node-count','node-search-toggle','node-search-panel','node-search','node-search-close','node-search-status','node-search-results','expand-all','collapse-all','collapse-others','add-root','file-indicator','toast','confirm-dialog','confirm-title','confirm-message','confirm-submit'].map(id => [id, $(id)]));
 let notes = [];
 let current = null;
 let nodes = [];
@@ -12,28 +12,25 @@ let mode = 'tree';
 let editing = false;
 let saving = false;
 let toastTimer;
-let details = emptyDetails();
-
-function emptyDetails() { return { source:'' }; }
-function noteDetails(note) { return { source: note.details.source }; }
+let sourceVersion = '';
 function renderDetails() {
   els['details-fields'].replaceChildren();
   const field = document.createElement(editing ? 'label' : 'div'); field.className = 'detail-field';
   const caption = document.createElement('span'); caption.textContent = '源码版本';
   field.append(caption);
   if (editing) {
-    const input = document.createElement('input'); input.value = details.source; input.placeholder = '例如 Spring Framework 5.3.39 · JDK 8'; input.maxLength = 200;
-    input.addEventListener('input', () => { details.source = input.value; updateStatus(); });
+    const input = document.createElement('input'); input.value = sourceVersion; input.placeholder = '例如 Spring Framework 5.3.39 · JDK 8'; input.maxLength = 200;
+    input.addEventListener('input', () => { sourceVersion = input.value; updateStatus(); });
     field.append(input);
   } else {
     const pills = document.createElement('div'); pills.className = 'detail-pills';
-    for (const part of details.source.split(/[·,，]/u).map(value => value.trim()).filter(Boolean)) {
+    for (const part of sourceVersion.split(/[·,，]/u).map(value => value.trim()).filter(Boolean)) {
       const pill = document.createElement('span'); pill.className = 'detail-pill'; pill.textContent = part; pills.append(pill);
     }
     field.append(pills);
   }
   els['details-fields'].append(field);
-  els.details.hidden = !editing && !details.source;
+  els.details.hidden = !editing && !sourceVersion;
 }
 
 function icons() { window.lucide?.createIcons(); }
@@ -49,7 +46,6 @@ function setEditing(value) {
   els['mode-edit'].setAttribute('aria-pressed', String(editing));
   els.title.readOnly = !editing;
   els.source.readOnly = !editing;
-  els['delete-note'].hidden = !editing;
   els['add-root'].hidden = !editing;
   renderDetails();
   if (current && mode === 'tree') renderTree();
@@ -67,7 +63,7 @@ async function request(url, options = {}) {
   if (!response.ok) throw new Error(data.error || '请求失败');
   return data;
 }
-function dirty() { return current && (els.title.value !== current.title || els.source.value !== current.content || JSON.stringify(details) !== JSON.stringify(noteDetails(current))); }
+function dirty() { return current && (els.title.value !== current.title || els.source.value !== current.content || sourceVersion !== current.details.source); }
 function setSourceError(message = '') {
   sourceValid = !message;
   els['source-error'].textContent = message;
@@ -150,7 +146,7 @@ function setMode(next) {
 function displayNote(note) {
   closeNodeSearch(); selectedNode = null;
   current = note;
-  details = noteDetails(note);
+  sourceVersion = note.details.source;
   nodes = parseOutline(note.content);
   collapsed = new Set();
   setSourceError();
@@ -183,7 +179,7 @@ async function saveNote() {
   if (!current || !sourceValid || !els.title.value.trim() || saving) return;
   saving = true; updateStatus();
   const id = current.id;
-  const snapshot = { title: els.title.value.trim(), content: els.source.value, details: structuredClone(details) };
+  const snapshot = { title: els.title.value.trim(), content: els.source.value, details: { source: sourceVersion } };
   try {
     const saved = await request(`/api/notes/${id}`, { method:'PUT', body:JSON.stringify(snapshot) });
     if (current?.id === id) {
@@ -392,7 +388,7 @@ els['node-search-panel'].addEventListener('keydown', event => {
   if (event.key === 'Escape') { event.preventDefault(); closeNodeSearch(); els['node-search-toggle'].focus(); }
 });
 els['new-note'].addEventListener('click', createNote); els['empty-create'].addEventListener('click', createNote);
-els.save.addEventListener('click', saveNote); els['delete-note'].addEventListener('click', () => deleteNote(current));
+els.save.addEventListener('click', saveNote);
 els['tree-tab'].addEventListener('click', () => setMode('tree')); els['source-tab'].addEventListener('click', () => setMode('source'));
 els['expand-all'].addEventListener('click', () => setCollapsedAll(false)); els['collapse-all'].addEventListener('click', () => setCollapsedAll(true));
 els['collapse-others'].addEventListener('click', collapseOtherNodes);

@@ -29,6 +29,7 @@ test('笔记文件的创建、读取、修改、校验和删除', async () => {
     const initial = await (await fetch(base)).json();
     assert.equal(initial.length, 1);
     assert.equal(initial[0].id, '001');
+    assert.deepEqual((await (await fetch(`${base}/001`)).json()).details, { source:'' });
     assert.equal(await fs.readFile(path.join(dir, '.last-id'), 'utf8'), '1\n');
     assert.match(await fs.readFile(path.join(dir, '001_Spring_容器启动流程.md'), 'utf8'), /^- AnnotationConfigApplicationContext/);
     assert.equal((await fetch(`${base}/d053fc12-1df0-4e2d-a605-abfbf7532a44`)).status, 400);
@@ -39,9 +40,22 @@ test('笔记文件的创建、读取、修改、校验和删除', async () => {
     assert.equal((await fs.readdir(dir)).filter(file => file.endsWith('.json')).length, 2);
     assert.equal((await fs.readdir(dir)).filter(file => file.endsWith('.md')).length, 2);
     const metadata = JSON.parse(await fs.readFile(path.join(dir, '002_测试.json'), 'utf8'));
-    assert.deepEqual(Object.keys(metadata).sort(), ['id', 'title', 'updatedAt']);
+    assert.deepEqual(Object.keys(metadata).sort(), ['details', 'id', 'title', 'updatedAt']);
+    assert.deepEqual(metadata.details, { source:'' });
     assert.equal(await fs.readFile(path.join(dir, '002_测试.md'), 'utf8'), '- root\n  - child');
     assert.equal((await (await fetch(`${base}/${created.id}`)).json()).title, '测试');
+    const withComments = '- root # 注释\n  - child // 说明\n  - C# https://example.com';
+    assert.equal((await send(`${base}/${created.id}`, 'PUT', { title:'测试', content:withComments })).status, 200);
+    assert.equal(await fs.readFile(path.join(dir, '002_测试.md'), 'utf8'), withComments);
+    assert.equal((await (await fetch(`${base}/${created.id}`)).json()).content, withComments);
+    const details = { source:'Spring Framework 5.3.39, jdk8' };
+    assert.equal((await send(`${base}/${created.id}`, 'PUT', { title:'测试', content:'- root\n  - child', details })).status, 200);
+    const enriched = await (await fetch(`${base}/${created.id}`)).json();
+    assert.deepEqual(enriched.details, details);
+    for (const invalidDetails of [null, {}, [], { source:5 }, { source:'a\nb' }, { source:'x'.repeat(201) }, { ...details, project:'Spring' }]) {
+      assert.equal((await send(`${base}/${created.id}`, 'PUT', { title:'测试', content:'- changed', details:invalidDetails })).status, 400);
+    }
+    assert.deepEqual((await (await fetch(`${base}/${created.id}`)).json()).details, details);
     for (const id of ['000', '0001', '1', '9007199254740992']) {
       assert.equal((await fetch(`${base}/${id}`)).status, 400);
     }
@@ -74,7 +88,9 @@ test('笔记文件的创建、读取、修改、校验和删除', async () => {
     await fs.unlink(occupied);
     const updated = await send(`${base}/${created.id}`, 'PUT', { title:'更新', content:'- updated' });
     assert.equal(updated.status, 200);
-    assert.equal(JSON.parse(await fs.readFile(path.join(dir, '002_更新.json'), 'utf8')).title, '更新');
+    const renamedMetadata = JSON.parse(await fs.readFile(path.join(dir, '002_更新.json'), 'utf8'));
+    assert.equal(renamedMetadata.title, '更新');
+    assert.deepEqual(renamedMetadata.details, details);
     assert.equal(await fs.readFile(path.join(dir, '002_更新.md'), 'utf8'), '- updated');
     await assert.rejects(fs.access(path.join(dir, '002_测试.json')), { code:'ENOENT' });
     await assert.rejects(fs.access(path.join(dir, '002_测试.md')), { code:'ENOENT' });
@@ -93,8 +109,10 @@ test('笔记文件的创建、读取、修改、校验和删除', async () => {
     assert.deepEqual(concurrent.map(note => note.id).sort(), ['003','004','005','006','007','008','009','010']);
     const loaded = await Promise.all(concurrent.map(note => fetch(`${base}/${note.id}`).then(response => response.json())));
     assert.deepEqual(loaded.map(note => note.content), concurrent.map(note => note.content));
-    const special = await (await send(base, 'POST', { title:' 空 格-横线 /:*?😀 ', content:'- x' })).json();
+    const special = await (await send(base, 'POST', { title:' 空 格-横线 /:*?😀 ', content:'- x', details })).json();
     assert.equal(special.contentFile, '011_空_格_横线_😀.md');
+    assert.deepEqual(special.details, details);
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, '011_空_格_横线_😀.json'), 'utf8')).details, details);
     assert.equal((await (await fetch(`${base}/${special.id}`)).json()).title, '空 格-横线 /:*?😀');
     const sameFilename = await (await send(`${base}/${special.id}`, 'PUT', { title:'空 格 横线 /:*?😀', content:'- y' })).json();
     assert.equal(sameFilename.contentFile, special.contentFile);

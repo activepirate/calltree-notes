@@ -123,7 +123,8 @@ function metadataFor(note) {
 }
 
 function metadataText(note) {
-  return `${JSON.stringify(metadataFor(note), null, 2)}\n`;
+  const { id, title, updatedAt, details } = note;
+  return `${JSON.stringify({ id, title, updatedAt, details }, null, 2)}\n`;
 }
 
 async function writeNewNote(note) {
@@ -139,7 +140,7 @@ async function writeNewNote(note) {
 }
 
 async function createNote(data) {
-  return writeNewNote({ id: await nextId(), ...data, updatedAt: new Date().toISOString() });
+  return writeNewNote({ id: await nextId(), ...data, details: data.details ?? { source: '' }, updatedAt: new Date().toISOString() });
 }
 
 async function readMetadataFile(file) {
@@ -184,7 +185,17 @@ function validate(data) {
   } catch (cause) {
     throw Object.assign(cause, { status: 400 });
   }
-  return { title, content: data.content.replace(/\r\n?/gu, '\n') };
+  const result = { title, content: data.content.replace(/\r\n?/gu, '\n') };
+  if (data.details !== undefined) {
+    const details = data.details;
+    if (!details || typeof details !== 'object' || Array.isArray(details) ||
+        Object.keys(details).length !== 1 || typeof details.source !== 'string' ||
+        details.source.length > 200 || /[\r\n]/u.test(details.source)) {
+      throw error('补充信息格式错误', 400);
+    }
+    result.details = { source: details.source };
+  }
+  return result;
 }
 
 async function writeFileAtomically(target, content) {
@@ -256,7 +267,7 @@ async function api(req, res, pathname) {
       const note = await withStorageLock(async () => {
         const files = await findNoteFiles(id);
         const previous = await readNoteFiles(files);
-        return updateNote({ id, ...data, updatedAt: new Date().toISOString() }, previous, files);
+        return updateNote({ id, title: data.title, content: data.content, details: data.details ?? previous.details, updatedAt: new Date().toISOString() }, previous, files);
       });
       return send(res, 200, note);
     }

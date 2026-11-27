@@ -1,7 +1,7 @@
-import { parseOutline, serializeOutline, countNodes } from './outline.js';
+import { parseOutline, serializeOutline, countNodes, splitNodeComment } from './outline.js';
 
 const $ = id => document.getElementById(id);
-const els = Object.fromEntries(['sidebar','sidebar-backdrop','open-sidebar','close-sidebar','new-note','empty-create','note-list','note-count','search','editor','empty-state','breadcrumb-title','save-status','save-status-text','save','mode-read','mode-edit','theme-light','theme-dark','title','updated-at','delete-note','tree-tab','source-tab','tree-panel','source-panel','tree','source','source-error','node-count','expand-all','collapse-all','add-root','file-indicator','toast','confirm-dialog','confirm-title','confirm-message','confirm-submit'].map(id => [id, $(id)]));
+const els = Object.fromEntries(['sidebar','sidebar-backdrop','open-sidebar','close-sidebar','new-note','empty-create','note-list','note-count','search','editor','empty-state','breadcrumb-title','save-status','save-status-text','save','mode-read','mode-edit','theme-light','theme-dark','title','updated-at','delete-note','details','details-fields','tree-tab','source-tab','tree-panel','source-panel','tree','source','source-error','node-count','expand-all','collapse-all','add-root','file-indicator','toast','confirm-dialog','confirm-title','confirm-message','confirm-submit'].map(id => [id, $(id)]));
 let notes = [];
 let current = null;
 let nodes = [];
@@ -11,6 +11,29 @@ let mode = 'tree';
 let editing = false;
 let saving = false;
 let toastTimer;
+let details = emptyDetails();
+
+function emptyDetails() { return { source:'' }; }
+function noteDetails(note) { return { source: note.details.source }; }
+function renderDetails() {
+  els['details-fields'].replaceChildren();
+  const field = document.createElement(editing ? 'label' : 'div'); field.className = 'detail-field';
+  const caption = document.createElement('span'); caption.textContent = '源码版本';
+  field.append(caption);
+  if (editing) {
+    const input = document.createElement('input'); input.value = details.source; input.placeholder = '例如 Spring Framework 5.3.39 · JDK 8'; input.maxLength = 200;
+    input.addEventListener('input', () => { details.source = input.value; updateStatus(); });
+    field.append(input);
+  } else {
+    const pills = document.createElement('div'); pills.className = 'detail-pills';
+    for (const part of details.source.split(/[·,，]/u).map(value => value.trim()).filter(Boolean)) {
+      const pill = document.createElement('span'); pill.className = 'detail-pill'; pill.textContent = part; pills.append(pill);
+    }
+    field.append(pills);
+  }
+  els['details-fields'].append(field);
+  els.details.hidden = !editing && !details.source;
+}
 
 function icons() { window.lucide?.createIcons(); }
 function icon(name) { const i = document.createElement('i'); i.dataset.lucide = name; return i; }
@@ -27,6 +50,7 @@ function setEditing(value) {
   els.source.readOnly = !editing;
   els['delete-note'].hidden = !editing;
   els['add-root'].hidden = !editing;
+  renderDetails();
   if (current && mode === 'tree') renderTree();
 }
 function showToast(message) {
@@ -42,7 +66,7 @@ async function request(url, options = {}) {
   if (!response.ok) throw new Error(data.error || '请求失败');
   return data;
 }
-function dirty() { return current && (els.title.value !== current.title || els.source.value !== current.content); }
+function dirty() { return current && (els.title.value !== current.title || els.source.value !== current.content || JSON.stringify(details) !== JSON.stringify(noteDetails(current))); }
 function setSourceError(message = '') {
   sourceValid = !message;
   els['source-error'].textContent = message;
@@ -121,6 +145,7 @@ function setMode(next) {
 }
 function displayNote(note) {
   current = note;
+  details = noteDetails(note);
   nodes = parseOutline(note.content);
   collapsed = new Set();
   setSourceError();
@@ -130,7 +155,7 @@ function displayNote(note) {
   els['file-indicator'].textContent = note.contentFile;
   els.editor.hidden = false;
   els['empty-state'].hidden = true;
-  setMode('tree'); renderList(); updateStatus(); closeSidebar();
+  renderDetails(); setMode('tree'); renderList(); updateStatus(); closeSidebar();
 }
 function displayEmpty() {
   current = null; nodes = []; els.editor.hidden = true; els['empty-state'].hidden = false;
@@ -152,7 +177,7 @@ async function saveNote() {
   if (!current || !sourceValid || !els.title.value.trim() || saving) return;
   saving = true; updateStatus();
   const id = current.id;
-  const snapshot = { title: els.title.value.trim(), content: els.source.value };
+  const snapshot = { title: els.title.value.trim(), content: els.source.value, details: structuredClone(details) };
   try {
     const saved = await request(`/api/notes/${id}`, { method:'PUT', body:JSON.stringify(snapshot) });
     if (current?.id === id) {
@@ -191,6 +216,14 @@ function actionButton(name, label, action, isDanger = false) {
   button.type = 'button'; button.title = label; button.setAttribute('aria-label', label);
   button.append(icon(name)); button.addEventListener('click', action); return button;
 }
+function renderNodeText(element, value) {
+  const parts = splitNodeComment(value);
+  element.replaceChildren(document.createTextNode(parts.text));
+  if (parts.comment) {
+    const comment = document.createElement('span'); comment.className = 'node-comment'; comment.textContent = parts.comment;
+    element.append(comment);
+  }
+}
 function renderTree(focusNode) {
   els.tree.replaceChildren();
   function build(items) {
@@ -208,12 +241,12 @@ function renderTree(focusNode) {
         toggle.disabled = true; toggle.setAttribute('aria-label', '无子节点');
         const dot = document.createElement('span'); dot.className = 'leaf-dot'; toggle.append(dot);
       }
-      const text = document.createElement('div'); text.className = 'node-text'; text.contentEditable = String(editing); text.spellcheck = false; text.textContent = node.text;
+      const text = document.createElement('div'); text.className = 'node-text'; text.contentEditable = String(editing); text.spellcheck = false; renderNodeText(text, node.text);
       if (editing) { text.setAttribute('role', 'textbox'); text.setAttribute('aria-label', '节点内容'); }
       text.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); text.blur(); } });
       text.addEventListener('paste', event => { event.preventDefault(); document.execCommand('insertText', false, event.clipboardData.getData('text/plain').replace(/[\r\n]+/g, ' ')); });
       text.addEventListener('input', () => { node.text = text.textContent.replace(/[\r\n]+/g, ' '); if (node.text.trim()) syncTree(); else { setSourceError('节点内容不能为空'); updateStatus(); } });
-      text.addEventListener('blur', () => { if (!node.text.trim()) { node.text = '新节点'; text.textContent = node.text; } syncTree(); });
+      text.addEventListener('blur', () => { if (!node.text.trim()) node.text = '新节点'; renderNodeText(text, node.text); syncTree(); });
       row.append(toggle, text);
       if (editing) {
         const actions = document.createElement('div'); actions.className = 'tree-actions';

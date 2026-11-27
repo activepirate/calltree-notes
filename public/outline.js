@@ -32,6 +32,13 @@ export function serializeOutline(nodes) {
   return lines.join('\n');
 }
 
+export function splitNodeComment(text) {
+  const match = /[ \t]+(?=#|\/\/)/.exec(text);
+  if (!match || !text.slice(0, match.index).trim()) return { text, comment: '' };
+  const start = match.index + match[0].length;
+  return { text: text.slice(0, start), comment: text.slice(start) };
+}
+
 export function countNodes(nodes) {
   return nodes.reduce((count, node) => count + 1 + countNodes(node.children), 0);
 }

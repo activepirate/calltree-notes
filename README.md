@@ -39,7 +39,10 @@ npm install
 {
   "id": "001",
   "title": "Spring 容器启动流程",
-  "updatedAt": "2026-11-27T04:30:00.000Z"
+  "updatedAt": "2026-11-27T04:30:00.000Z",
+  "details": {
+    "source": "Spring Framework 5.3.39, jdk8"
+  }
 }
 ```
 
@@ -48,6 +51,7 @@ npm install
 - `id`：笔记的递增序号，是元数据和正文文件的共同前缀。
 - `title`：笔记标题。
 - `updatedAt`：最后保存时间，使用 UTC 的 ISO 8601 时间格式；界面按浏览器所在时区显示。
+- `details.source`：源码版本，由用户填写，默认为空，不会自动识别。
 
 ### 正文文件
 
@@ -56,7 +60,7 @@ npm install
 正文文件只保存纯文本大纲，不包含 JSON 包装或 Markdown 标题：
 
 ```text
-- AnnotationConfigApplicationContext(AppConfig.class)
+- AnnotationConfigApplicationContext(AppConfig.class) # 创建应用上下文
   - this()
     - GenericApplicationContext()
       - beanFactory = new DefaultListableBeanFactory()
@@ -67,17 +71,20 @@ npm install
             - beanFactory.registerBeanDefinition(...)
               - beanDefinitionMap.put(...)
   - register(AppConfig.class)
-  - refresh()
+  - refresh() // 刷新容器
     - invokeBeanFactoryPostProcessors(beanFactory)
     - finishBeanFactoryInitialization(beanFactory)
 ```
 
 正文格式规则：每个节点以 `- ` 开头，每一级使用两个空格缩进；允许多个根节点和空行，不允许跳过层级或使用空节点。JSON 和 Markdown 文件必须使用相同的序号及安全标题，删除笔记时两个文件会一起删除。
 
+节点文字后可用空格或制表符分隔 `#` 或 `//` 添加行尾注释；从第一个标记到行尾都属于注释，例如 `- refresh() // 刷新容器`。注释保留在正文中，属于所在节点，不计为单独的节点。标记前没有空白时仍为普通文字，例如 `C#` 和 `https://example.com`；节点开头的标记也视为普通节点文字。大纲视图会以较淡的颜色显示注释。
+
 ## 使用
 
 - 左侧新建、搜索和切换笔记；编辑后点击右上角「保存」。
 - 顶部可切换只读或编辑模式，默认只读；新建笔记时自动进入编辑模式。切换模式保留未保存的修改。
+- 在标题之后查看笔记属性；只读模式下源码版本按 `·` 或逗号分隔为胶囊标签，窄屏时自动换行。编辑模式下可修改标题和源码版本，修改后需手动保存。
 - 大纲视图中点击箭头展开或收起；点击节点文字编辑，使用节点右侧按钮添加子节点或删除节点。
 - 文本编辑视图可粘贴大纲，每行以 `- ` 开头，每一级使用两个空格缩进；空行会被忽略。
 - 支持多个根节点。文本格式有误时会显示行号，修正后才能保存或切回大纲视图。

@@ -1,12 +1,12 @@
 import { parseOutline, serializeOutline, countNodes, splitNodeComment } from './outline.js';
 
 const $ = id => document.getElementById(id);
-const els = Object.fromEntries(['sidebar','sidebar-backdrop','open-sidebar','close-sidebar','new-note','empty-create','note-list','note-count','search','editor','empty-state','breadcrumb-title','save-status','save-status-text','save','mode-read','mode-edit','theme-light','theme-dark','title','updated-at','delete-note','details','details-fields','tree-tab','source-tab','tree-panel','source-panel','tree','source','source-error','node-count','node-search-toggle','node-search-panel','node-search','node-search-close','node-search-status','node-search-results','expand-all','collapse-all','add-root','file-indicator','toast','confirm-dialog','confirm-title','confirm-message','confirm-submit'].map(id => [id, $(id)]));
+const els = Object.fromEntries(['sidebar','sidebar-backdrop','open-sidebar','close-sidebar','new-note','empty-create','note-list','note-count','search','editor','empty-state','breadcrumb-title','save-status','save-status-text','save','mode-read','mode-edit','theme-light','theme-dark','title','updated-at','delete-note','details','details-fields','tree-tab','source-tab','tree-panel','source-panel','tree','source','source-error','node-count','node-search-toggle','node-search-panel','node-search','node-search-close','node-search-status','node-search-results','expand-all','collapse-all','collapse-others','add-root','file-indicator','toast','confirm-dialog','confirm-title','confirm-message','confirm-submit'].map(id => [id, $(id)]));
 let notes = [];
 let current = null;
 let nodes = [];
 let collapsed = new Set();
-let locatedNode = null;
+let selectedNode = null;
 let sourceValid = true;
 let mode = 'tree';
 let editing = false;
@@ -132,7 +132,7 @@ function renderList() {
 async function loadList() { notes = await request('/api/notes'); renderList(); }
 function setMode(next) {
   if (next === 'tree' && !sourceValid) { els.source.focus(); showToast('请先修正大纲格式'); return; }
-  if (next !== 'tree') { closeNodeSearch(); locatedNode = null; }
+  if (next !== 'tree') closeNodeSearch();
   mode = next;
   els['tree-panel'].hidden = next !== 'tree';
   els['source-panel'].hidden = next !== 'source';
@@ -143,11 +143,12 @@ function setMode(next) {
   }
   els['expand-all'].disabled = next !== 'tree';
   els['collapse-all'].disabled = next !== 'tree';
+  els['collapse-others'].disabled = next !== 'tree' || !selectedNode;
   els['node-search-toggle'].disabled = next !== 'tree';
   if (next === 'tree') renderTree();
 }
 function displayNote(note) {
-  closeNodeSearch(); locatedNode = null;
+  closeNodeSearch(); selectedNode = null;
   current = note;
   details = noteDetails(note);
   nodes = parseOutline(note.content);
@@ -162,7 +163,7 @@ function displayNote(note) {
   renderDetails(); setMode('tree'); renderList(); updateStatus(); closeSidebar();
 }
 function displayEmpty() {
-  closeNodeSearch(); locatedNode = null;
+  closeNodeSearch(); selectedNode = null;
   current = null; nodes = []; els.editor.hidden = true; els['empty-state'].hidden = false;
   renderList(); updateStatus(); closeSidebar();
 }
@@ -240,7 +241,7 @@ function renderNodeSearch() {
     button.append(text, path);
     button.addEventListener('click', () => {
       ancestors.forEach(parent => collapsed.delete(parent));
-      locatedNode = node;
+      selectedNode = node;
       closeNodeSearch();
       renderTree(undefined, true);
     });
@@ -261,6 +262,24 @@ function renderNodeText(element, value) {
     element.append(comment);
   }
 }
+function updateRowSelection(row, node) {
+  const selected = node === selectedNode;
+  row.classList.toggle('tree-row-selected', selected);
+  row.setAttribute('aria-label', `${selected ? '已选中节点' : '节点'}：${node.text}`);
+}
+function selectNode(node, row) {
+  const previous = els.tree.querySelector('.tree-row-selected');
+  if (previous && previous !== row) {
+    previous.classList.remove('tree-row-selected');
+    previous.setAttribute('aria-label', previous.getAttribute('aria-label').replace(/^已选中节点：/, '节点：'));
+  }
+  selectedNode = node;
+  updateRowSelection(row, node);
+  els['collapse-others'].disabled = false;
+}
+function containsNode(node, target) {
+  return node === target || node.children.some(child => containsNode(child, target));
+}
 function renderTree(focusNode, locate = false) {
   els.tree.replaceChildren();
   function build(items) {
@@ -268,7 +287,9 @@ function renderTree(focusNode, locate = false) {
     items.forEach((node, index) => {
       const li = document.createElement('li');
       const row = document.createElement('div'); row.className = 'tree-row';
-      if (node === locatedNode) { row.classList.add('tree-row-located'); row.tabIndex = -1; }
+      row.tabIndex = 0; row.setAttribute('role', 'group'); updateRowSelection(row, node);
+      row.addEventListener('click', event => { if (!event.target.closest('button')) selectNode(node, row); });
+      row.addEventListener('keydown', event => { if (event.target === row && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); selectNode(node, row); } });
       const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'tree-toggle';
       if (node.children.length) {
         const isCollapsed = collapsed.has(node);
@@ -280,16 +301,16 @@ function renderTree(focusNode, locate = false) {
         const dot = document.createElement('span'); dot.className = 'leaf-dot'; toggle.append(dot);
       }
       const text = document.createElement('div'); text.className = 'node-text'; text.contentEditable = String(editing); text.spellcheck = false; renderNodeText(text, node.text);
-      if (editing) { text.setAttribute('role', 'textbox'); text.setAttribute('aria-label', '节点内容'); }
+      if (editing) { text.setAttribute('role', 'textbox'); text.setAttribute('aria-label', '节点内容'); text.addEventListener('focus', () => selectNode(node, row)); }
       text.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); text.blur(); } });
       text.addEventListener('paste', event => { event.preventDefault(); document.execCommand('insertText', false, event.clipboardData.getData('text/plain').replace(/[\r\n]+/g, ' ')); });
-      text.addEventListener('input', () => { node.text = text.textContent.replace(/[\r\n]+/g, ' '); if (node.text.trim()) syncTree(); else { setSourceError('节点内容不能为空'); updateStatus(); if (!els['node-search-panel'].hidden) renderNodeSearch(); } });
-      text.addEventListener('blur', () => { if (!node.text.trim()) node.text = '新节点'; renderNodeText(text, node.text); syncTree(); });
+      text.addEventListener('input', () => { node.text = text.textContent.replace(/[\r\n]+/g, ' '); updateRowSelection(row, node); if (node.text.trim()) syncTree(); else { setSourceError('节点内容不能为空'); updateStatus(); if (!els['node-search-panel'].hidden) renderNodeSearch(); } });
+      text.addEventListener('blur', () => { if (!node.text.trim()) node.text = '新节点'; updateRowSelection(row, node); renderNodeText(text, node.text); syncTree(); });
       row.append(toggle, text);
       if (editing) {
         const actions = document.createElement('div'); actions.className = 'tree-actions';
         actions.append(actionButton('plus', '添加子节点', () => { const child = { text:'新节点', children:[] }; node.children.push(child); collapsed.delete(node); syncTree(); renderTree(child); }));
-        actions.append(actionButton('trash-2', '删除节点', async () => { if (node.children.length && !await confirmAction('删除节点？', '此节点及其所有子节点都会被删除。', '删除节点')) return; items.splice(index, 1); syncTree(); renderTree(); }, true));
+        actions.append(actionButton('trash-2', '删除节点', async () => { if (node.children.length && !await confirmAction('删除节点？', '此节点及其所有子节点都会被删除。', '删除节点')) return; if (containsNode(node, selectedNode)) selectedNode = null; items.splice(index, 1); syncTree(); renderTree(); }, true));
         row.append(actions);
       }
       li.append(row);
@@ -300,8 +321,9 @@ function renderTree(focusNode, locate = false) {
     return list;
   }
   els.tree.append(build(nodes));
-  if (locatedNode && locate) {
-    const row = els.tree.querySelector('.tree-row-located');
+  els['collapse-others'].disabled = mode !== 'tree' || !selectedNode;
+  if (selectedNode && locate) {
+    const row = els.tree.querySelector('.tree-row-selected');
     if (row) { row.scrollIntoView({ block:'center', inline:'nearest' }); row.focus({ preventScroll:true }); }
   }
   updateNodeCount();
@@ -318,6 +340,27 @@ function setCollapsedAll(shouldCollapse) {
   }
   renderTree();
 }
+function collapseOtherNodes() {
+  if (!selectedNode) return;
+  const path = [];
+  function findPath(items) {
+    for (const node of items) {
+      path.push(node);
+      if (node === selectedNode || findPath(node.children)) return true;
+      path.pop();
+    }
+    return false;
+  }
+  if (!findPath(nodes)) { selectedNode = null; renderTree(); return; }
+  const keepOpen = new Set(path);
+  collapsed = new Set();
+  const visit = items => items.forEach(node => {
+    if (node.children.length && !keepOpen.has(node)) collapsed.add(node);
+    visit(node.children);
+  });
+  visit(nodes);
+  renderTree();
+}
 els.title.addEventListener('input', updateStatus);
 els['mode-read'].addEventListener('click', () => setEditing(false));
 els['mode-edit'].addEventListener('click', () => setEditing(true));
@@ -326,6 +369,8 @@ els['theme-light'].addEventListener('click', () => setTheme('light'));
 els['theme-dark'].addEventListener('click', () => setTheme('dark'));
 setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
 els.source.addEventListener('input', () => {
+  selectedNode = null;
+  els['collapse-others'].disabled = true;
   try { nodes = parseOutline(els.source.value); collapsed = new Set(); setSourceError(); updateNodeCount(); }
   catch (error) { setSourceError(error.message); }
   updateStatus();
@@ -350,6 +395,7 @@ els['new-note'].addEventListener('click', createNote); els['empty-create'].addEv
 els.save.addEventListener('click', saveNote); els['delete-note'].addEventListener('click', () => deleteNote(current));
 els['tree-tab'].addEventListener('click', () => setMode('tree')); els['source-tab'].addEventListener('click', () => setMode('source'));
 els['expand-all'].addEventListener('click', () => setCollapsedAll(false)); els['collapse-all'].addEventListener('click', () => setCollapsedAll(true));
+els['collapse-others'].addEventListener('click', collapseOtherNodes);
 els['add-root'].addEventListener('click', () => { const node = { text:'新节点', children:[] }; nodes.push(node); syncTree(); renderTree(node); });
 els['open-sidebar'].addEventListener('click', () => els.sidebar.classList.add('open')); els['close-sidebar'].addEventListener('click', closeSidebar); els['sidebar-backdrop'].addEventListener('click', closeSidebar);
 document.addEventListener('keydown', event => {

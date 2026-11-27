@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8f6">
+  <title>Calltree Notes</title>
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem('calltree-theme') === 'dark' ? 'dark' : 'light'; } catch { document.documentElement.dataset.theme = 'light'; }</script>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/lucide.js" defer></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand"><span class="brand-mark"><i data-lucide="network"></i></span><span><strong>Calltree</strong><small>NOTES</small></span><button class="icon-button close-sidebar" id="close-sidebar" title="关闭侧栏" aria-label="关闭侧栏"><i data-lucide="x"></i></button></div>
+      <div class="workspace-label">WORKSPACE <span>本地工作区</span></div>
+      <button class="new-note" id="new-note"><i data-lucide="plus"></i><span>新建笔记</span><kbd>N</kbd></button>
+      <div class="section-heading"><span>我的笔记</span><span id="note-count">0</span></div>
+      <label class="search"><i data-lucide="search"></i><input id="search" placeholder="搜索笔记" aria-label="搜索笔记"><kbd>/</kbd></label>
+      <nav class="note-list" id="note-list" aria-label="笔记列表"></nav>
+      <div class="sidebar-footer"><span class="storage-icon"><i data-lucide="hard-drive"></i></span><span><strong>本地存储</strong><small>元数据与正文分开存储</small></span><span class="online-dot"></span></div>
+    </aside>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+    <main class="main">
+      <header class="topbar"><div class="breadcrumbs"><button class="icon-button mobile-menu" id="open-sidebar" title="打开侧栏" aria-label="打开侧栏"><i data-lucide="menu"></i></button><span>工作区</span><i data-lucide="chevron-right"></i><strong id="breadcrumb-title">我的笔记</strong></div><div class="top-actions"><div class="access-switch" role="group" aria-label="笔记模式"><button class="access-option" id="mode-read" type="button" title="只读模式" aria-label="只读模式" aria-pressed="true"><i data-lucide="eye"></i><span>只读</span></button><button class="access-option" id="mode-edit" type="button" title="编辑模式" aria-label="编辑模式" aria-pressed="false"><i data-lucide="pencil"></i><span>编辑</span></button></div><span class="save-status" id="save-status"><span class="status-dot"></span><span id="save-status-text">已保存</span></span><button class="save-button" id="save" disabled><i data-lucide="check"></i><span>保存</span></button><div class="theme-switch" role="group" aria-label="主题"><button class="theme-option" id="theme-light" type="button" title="浅色主题" aria-label="浅色主题" aria-pressed="true"><i data-lucide="sun"></i></button><button class="theme-option" id="theme-dark" type="button" title="暗色主题" aria-label="暗色主题" aria-pressed="false"><i data-lucide="moon"></i></button></div></div></header>
+      <section class="editor" id="editor" hidden>
+        <div class="document-head"><div class="title-row"><input id="title" class="title-input" aria-label="笔记标题" maxlength="100" placeholder="未命名笔记"><span class="updated-at" id="updated-at">刚刚更新</span><button class="icon-button danger-icon" id="delete-note" title="删除笔记" aria-label="删除笔记"><i data-lucide="trash-2"></i></button></div></div>
+        <div class="content-toolbar"><div class="view-tabs" role="tablist" aria-label="视图"><button id="tree-tab" class="view-tab active" role="tab" aria-selected="true"><i data-lucide="list-tree"></i>大纲视图</button><button id="source-tab" class="view-tab" role="tab" aria-selected="false"><i data-lucide="code-2"></i>文本视图</button></div><div class="toolbar-actions"><span class="node-count" id="node-count">0 个节点</span><span class="toolbar-separator"></span><button class="icon-button" id="expand-all" title="全部展开" aria-label="全部展开"><i data-lucide="unfold-vertical"></i></button><button class="icon-button" id="collapse-all" title="全部收起" aria-label="全部收起"><i data-lucide="fold-vertical"></i></button></div></div>
+        <div id="tree-panel" class="tree-panel"><div class="tree" id="tree"></div><button class="add-root" id="add-root"><i data-lucide="plus"></i>添加节点</button></div>
+        <div id="source-panel" class="source-panel" hidden><div class="source-heading"><span>OUTLINE SOURCE</span><span>每级缩进 2 个空格</span></div><textarea id="source" spellcheck="false" aria-label="大纲文本" placeholder="- 第一个节点&#10;  - 子节点"></textarea><div class="source-error" id="source-error" role="alert"></div></div>
+        <div class="editor-bottom"><span id="file-indicator">本地文件</span></div>
+      </section>
+      <section class="empty-state" id="empty-state" hidden><div class="empty-icon"><i data-lucide="file-plus-2"></i></div><h1>从一篇笔记开始</h1><p>记录调用链、知识结构，或任何值得梳理的想法。</p><button class="new-note empty-create" id="empty-create"><i data-lucide="plus"></i>新建笔记</button></section>
+      <div class="toast" id="toast" role="status" hidden></div>
+    </main>
+  </div>
+  <dialog class="confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+    <div class="confirm-header"><span class="confirm-icon"><i data-lucide="circle-alert"></i></span><h2 id="confirm-title"></h2></div>
+    <p id="confirm-message"></p>
+    <form method="dialog" class="confirm-actions">
+      <button class="confirm-cancel" value="cancel" autofocus>取消</button>
+      <button class="confirm-submit" id="confirm-submit" value="confirm">确认</button>
+    </form>
+  </dialog>
+</body>
+</html>
